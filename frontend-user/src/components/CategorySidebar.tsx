@@ -7,9 +7,10 @@ interface CategorySidebarProps {
   categories: Category[]
   selectedCategory: string | null
   onSelectCategory: (id: string | null) => void
-  onAddCategory: (category: Omit<Category, 'id' | 'order'>) => void
+  onAddCategory: (category: Omit<Category, 'id' | 'order'>) => Category
   onDeleteCategory: (id: string) => void
   onUpdateCategory: (id: string, updates: Partial<Category>) => void
+  onDeleteCategoryWithBookmarks: (categoryId: string) => void
 }
 
 export function CategorySidebar({
@@ -19,6 +20,7 @@ export function CategorySidebar({
   onAddCategory,
   onDeleteCategory,
   onUpdateCategory,
+  onDeleteCategoryWithBookmarks,
 }: CategorySidebarProps) {
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingCategory, setEditingCategory] = useState<Category | null>(null)
@@ -45,6 +47,7 @@ export function CategorySidebar({
       if (selectedCategory === deletingCategory.id) {
         onSelectCategory(null)
       }
+      onDeleteCategoryWithBookmarks(deletingCategory.id)
       onDeleteCategory(deletingCategory.id)
       setDeletingCategory(null)
     }
