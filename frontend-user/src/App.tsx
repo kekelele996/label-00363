@@ -1,30 +1,68 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
 import { SearchBar } from './components/SearchBar'
 import { CategorySidebar } from './components/CategorySidebar'
 import { BookmarkGrid } from './components/BookmarkGrid'
 import { BookmarkModal } from './components/BookmarkModal'
-import { useBookmarks } from './hooks/useBookmarks'
-import type { Bookmark } from './types'
+import { useBookmarkStore } from './hooks/useBookmarkStore'
+import { useCategoryStore, defaultCategories } from './hooks/useCategoryStore'
+import { useFilteredBookmarks } from './hooks/useFilteredBookmarks'
+import { storage } from './services/storage'
+import type { Bookmark, Category } from './types'
 
 function App() {
   const {
     bookmarks,
-    categories,
-    loading,
     addBookmark,
     updateBookmark,
     deleteBookmark,
+    initializeBookmarks,
+    importBookmarks,
+    moveBookmarksToDefaultCategory,
+  } = useBookmarkStore()
+
+  const {
+    categories,
     addCategory,
     updateCategory,
     deleteCategory,
-    importFromExtension,
-  } = useBookmarks()
+    initializeCategories,
+    importCategories,
+  } = useCategoryStore()
 
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingBookmark, setEditingBookmark] = useState<Bookmark | null>(null)
+  const [loading, setLoading] = useState(true)
+
+  // 数据持久化 - 加载数据
+  useEffect(() => {
+    const stored = storage.getData()
+    if (stored) {
+      initializeBookmarks(stored.bookmarks || [])
+      initializeCategories(stored.categories || defaultCategories)
+    } else {
+      initializeCategories(defaultCategories)
+    }
+    setLoading(false)
+  }, [initializeBookmarks, initializeCategories])
+
+  // 数据持久化 - 保存数据
+  useEffect(() => {
+    if (!loading) {
+      storage.setData({ bookmarks, categories })
+    }
+  }, [bookmarks, categories, loading])
+
+  const importFromExtension = useCallback((data: { bookmarks: Bookmark[], categories?: Category[] }) => {
+    if (data.bookmarks) {
+      importBookmarks(data.bookmarks)
+    }
+    if (data.categories) {
+      importCategories(data.categories)
+    }
+  }, [importBookmarks, importCategories])
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -45,22 +83,13 @@ function App() {
     return () => window.removeEventListener('message', handleMessage)
   }, [addBookmark, importFromExtension])
 
-  const filteredBookmarks = useMemo(() => {
-    return bookmarks
-      .filter((b) => {
-        if (selectedCategory && b.categoryId !== selectedCategory) return false
-        if (searchQuery) {
-          const query = searchQuery.toLowerCase()
-          return (
-            b.title.toLowerCase().includes(query) ||
-            b.url.toLowerCase().includes(query) ||
-            b.description?.toLowerCase().includes(query)
-          )
-        }
-        return true
-      })
-      .sort((a, b) => b.createdAt - a.createdAt)
-  }, [bookmarks, selectedCategory, searchQuery])
+  const filteredBookmarks = useFilteredBookmarks({
+    bookmarks,
+    selectedCategory,
+    searchQuery,
+  })
+
+
 
   const handleEdit = (bookmark: Bookmark) => {
     setEditingBookmark(bookmark)
@@ -93,6 +122,7 @@ function App() {
         onAddCategory={addCategory}
         onDeleteCategory={deleteCategory}
         onUpdateCategory={updateCategory}
+        onDeleteCategoryWithBookmarks={moveBookmarksToDefaultCategory}
       />
 
       <main className="flex-1 flex flex-col min-w-0">
