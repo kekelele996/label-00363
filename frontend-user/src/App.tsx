@@ -1,30 +1,40 @@
-import { useState, useMemo, useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
 import { SearchBar } from './components/SearchBar'
 import { CategorySidebar } from './components/CategorySidebar'
 import { BookmarkGrid } from './components/BookmarkGrid'
 import { BookmarkModal } from './components/BookmarkModal'
-import { useBookmarks } from './hooks/useBookmarks'
+import { useBookmarkStore } from './hooks/useBookmarkStore'
+import { useCategoryStore } from './hooks/useCategoryStore'
+import { useFilteredBookmarks } from './hooks/useFilteredBookmarks'
 import type { Bookmark } from './types'
 
 function App() {
   const {
     bookmarks,
-    categories,
-    loading,
+    loading: bookmarksLoading,
     addBookmark,
     updateBookmark,
     deleteBookmark,
+    updateBookmarksCategory,
+    importFromExtension: importBookmarks,
+  } = useBookmarkStore()
+  
+  const {
+    categories,
+    loading: categoriesLoading,
     addCategory,
     updateCategory,
     deleteCategory,
-    importFromExtension,
-  } = useBookmarks()
+    importFromExtension: importCategories,
+  } = useCategoryStore()
 
   const [searchQuery, setSearchQuery] = useState('')
   const [selectedCategory, setSelectedCategory] = useState<string | null>(null)
   const [isModalOpen, setIsModalOpen] = useState(false)
   const [editingBookmark, setEditingBookmark] = useState<Bookmark | null>(null)
+
+  const loading = bookmarksLoading || categoriesLoading
 
   useEffect(() => {
     const handleMessage = (event: MessageEvent) => {
@@ -37,30 +47,21 @@ function App() {
           categoryId: categoryId || 'default',
         })
       } else if (event.data?.type === 'BROWSER_NAV_SYNC') {
-        importFromExtension(event.data.payload)
+        importBookmarks(event.data.payload)
+        importCategories(event.data.payload)
       }
     }
 
     window.addEventListener('message', handleMessage)
     return () => window.removeEventListener('message', handleMessage)
-  }, [addBookmark, importFromExtension])
+  }, [addBookmark, importBookmarks, importCategories])
 
-  const filteredBookmarks = useMemo(() => {
-    return bookmarks
-      .filter((b) => {
-        if (selectedCategory && b.categoryId !== selectedCategory) return false
-        if (searchQuery) {
-          const query = searchQuery.toLowerCase()
-          return (
-            b.title.toLowerCase().includes(query) ||
-            b.url.toLowerCase().includes(query) ||
-            b.description?.toLowerCase().includes(query)
-          )
-        }
-        return true
-      })
-      .sort((a, b) => b.createdAt - a.createdAt)
-  }, [bookmarks, selectedCategory, searchQuery])
+  const handleDeleteCategory = (id: string) => {
+    deleteCategory(id)
+    updateBookmarksCategory(id, 'default')
+  }
+
+  const filteredBookmarks = useFilteredBookmarks(bookmarks, selectedCategory, searchQuery)
 
   const handleEdit = (bookmark: Bookmark) => {
     setEditingBookmark(bookmark)
@@ -91,7 +92,7 @@ function App() {
         selectedCategory={selectedCategory}
         onSelectCategory={setSelectedCategory}
         onAddCategory={addCategory}
-        onDeleteCategory={deleteCategory}
+        onDeleteCategory={handleDeleteCategory}
         onUpdateCategory={updateCategory}
       />
 
